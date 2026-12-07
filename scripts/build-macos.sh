@@ -54,6 +54,12 @@ if command -v ccache >/dev/null 2>&1; then
   EXTRA_DEFINES+=("CMAKE_CXX_COMPILER_LAUNCHER=ccache" "CMAKE_C_COMPILER_LAUNCHER=ccache")
 fi
 
+EXTRA_BUILD_FLAGS=()
+if [[ "$OSX_ARCH" == "x86_64" ]]; then
+  # Avoid ARM64 KleidiAI compiler-flag probe when cross-compiling x86_64 on Apple Silicon.
+  EXTRA_BUILD_FLAGS+=("--no_kleidiai")
+fi
+
 cd "$SRC_DIR"
 ./build.sh \
   --build_dir "$BUILD_DIR" \
@@ -68,6 +74,7 @@ cd "$SRC_DIR"
   --osx_arch "$OSX_ARCH" \
   --apple_deploy_target "$DEPLOY_TARGET" \
   --include_ops_by_config "$OPS_CONFIG" \
+  "${EXTRA_BUILD_FLAGS[@]}" \
   --cmake_extra_defines "${EXTRA_DEFINES[@]}"
 
 mkdir -p "$DIST_DIR"
