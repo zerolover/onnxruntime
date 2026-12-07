@@ -66,6 +66,11 @@ if [[ -f "$BUILD_DIR/Release/build.ninja" ]]; then
   EXTRA_DEFINES+=("FETCHCONTENT_FULLY_DISCONNECTED=ON")
 fi
 
+EXTRA_BUILD_FLAGS=()
+if [[ "$(id -u)" -eq 0 ]]; then
+  EXTRA_BUILD_FLAGS+=("--allow_running_as_root")
+fi
+
 cd "$SRC_DIR"
 ./build.sh \
   --build_dir "$BUILD_DIR" \
@@ -78,6 +83,7 @@ cd "$SRC_DIR"
   --compile_no_warning_as_error \
   --enable_lto \
   --include_ops_by_config "$OPS_CONFIG" \
+  "${EXTRA_BUILD_FLAGS[@]}" \
   --cmake_extra_defines "${EXTRA_DEFINES[@]}"
 
 mkdir -p "$DIST_DIR"
