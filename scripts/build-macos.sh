@@ -74,7 +74,7 @@ cd "$SRC_DIR"
   --osx_arch "$OSX_ARCH" \
   --apple_deploy_target "$DEPLOY_TARGET" \
   --include_ops_by_config "$OPS_CONFIG" \
-  "${EXTRA_BUILD_FLAGS[@]}" \
+  ${EXTRA_BUILD_FLAGS[@]+"${EXTRA_BUILD_FLAGS[@]}"} \
   --cmake_extra_defines "${EXTRA_DEFINES[@]}"
 
 mkdir -p "$DIST_DIR"

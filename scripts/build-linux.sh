@@ -71,6 +71,11 @@ if [[ "$(id -u)" -eq 0 ]]; then
   EXTRA_BUILD_FLAGS+=("--allow_running_as_root")
 fi
 
+CMAKE_VER="$(cmake --version | awk 'NR==1 {print $3}')"
+if [[ -n "$CMAKE_VER" && "$(printf '3.24.0\n%s\n' "$CMAKE_VER" | sort -V | head -n 1)" == "3.24.0" ]]; then
+  EXTRA_BUILD_FLAGS+=("--compile_no_warning_as_error")
+fi
+
 cd "$SRC_DIR"
 ./build.sh \
   --build_dir "$BUILD_DIR" \
@@ -80,10 +85,9 @@ cd "$SRC_DIR"
   --parallel "$NPROC" \
   --skip_submodule_sync \
   --skip_tests \
-  --compile_no_warning_as_error \
   --enable_lto \
   --include_ops_by_config "$OPS_CONFIG" \
-  "${EXTRA_BUILD_FLAGS[@]}" \
+  ${EXTRA_BUILD_FLAGS[@]+"${EXTRA_BUILD_FLAGS[@]}"} \
   --cmake_extra_defines "${EXTRA_DEFINES[@]}"
 
 mkdir -p "$DIST_DIR"
