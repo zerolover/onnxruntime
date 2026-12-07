@@ -32,8 +32,14 @@ fi
 PYTHON_BIN="$(command -v python3)"
 
 # Pair compiler and linker explicitly: never mix GCC LTO with ld.lld.
+# Also require Clang >= 16 when pairing Clang + lld because ORT's CMake enables
+# AVX-NE-CONVERT (cvtfp16Avx.S) whenever CXX_COMPILER_VERSION >= 13.1.
 SECTION_FLAGS="-ffunction-sections -fdata-sections"
-if command -v clang >/dev/null 2>&1 && command -v clang++ >/dev/null 2>&1 && command -v ld.lld >/dev/null 2>&1; then
+CLANG_MAJOR=""
+if command -v clang++ >/dev/null 2>&1; then
+  CLANG_MAJOR="$(clang++ -dumpversion 2>/dev/null | cut -d. -f1 || true)"
+fi
+if [[ -n "$CLANG_MAJOR" && "$CLANG_MAJOR" -ge 16 ]] && command -v clang >/dev/null 2>&1 && command -v ld.lld >/dev/null 2>&1; then
   export CC="${CC:-clang}"
   export CXX="${CXX:-clang++}"
   LINKER_FLAGS="-fuse-ld=lld -Wl,--icf=safe -Wl,--threads=2 -Wl,--gc-sections -Wl,-z,noexecstack"
