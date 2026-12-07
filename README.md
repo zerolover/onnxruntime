@@ -26,3 +26,22 @@ export ORT_RCLONE_REMOTE=r2:dolphins/texsnap   # or export ORT_SOURCE_URL=https:
 ./scripts/prepare-source.sh
 ./scripts/build-linux.sh
 ```
+
+## Cross-Platform Operator Check Note
+
+`config/required_operators.config` was extracted on Linux `x86_64` from both raw models and `ORT_ENABLE_ALL`-optimized graphs.
+
+- **Windows `x64` / macOS `x86_64`**: Same `x86_64` CPU EP graph fusions; no separate extraction normally needed.
+- **macOS `arm64` (Apple Silicon) or new model versions**: Run the snippet below with official `onnxruntime==1.22.0` to verify no extra `(domain, op_type)` is emitted by `ORT_ENABLE_ALL`. If any new op appears, merge the union into `config/required_operators.config` (one shared config for all platforms).
+
+```python
+import onnx, onnxruntime as ort
+
+for name in ["encoder", "decoder"]:
+    so = ort.SessionOptions()
+    so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    so.optimized_model_filepath = f"{name}.opt.onnx"
+    ort.InferenceSession(f"models/{name}.onnx", sess_options=so, providers=["CPUExecutionProvider"])
+    m = onnx.load(f"{name}.opt.onnx", load_external_data=False)
+    print(name, sorted({(n.domain or "ai.onnx", n.op_type) for n in m.graph.node}))
+```
