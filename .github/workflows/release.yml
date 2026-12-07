@@ -79,13 +79,15 @@ jobs:
           python-version: "3.12"
 
       - name: Install Python build deps
-        run: python -m pip install --upgrade pip flatbuffers
+        run: python -m pip install --upgrade pip flatbuffers ninja
 
       - name: Build Windows DLL
         shell: pwsh
         env:
           ORT_SOURCE_URL: ${{ secrets.ORT_SOURCE_URL || vars.ORT_SOURCE_URL }}
-        run: ./scripts/build-windows.ps1
+        run: |
+          try { Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE } catch {}
+          ./scripts/build-windows.ps1
 
       - name: Package artifact
         shell: pwsh

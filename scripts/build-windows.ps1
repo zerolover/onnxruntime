@@ -83,19 +83,23 @@ if (-not (Test-Path (Join-Path $SrcDir "VERSION_NUMBER"))) {
     }
 }
 
+$env:CC = "cl.exe"
+$env:CXX = "cl.exe"
+
 Push-Location $SrcDir
 try {
     & python tools\ci_build\build.py `
         --build_dir $BuildDir `
         --config Release `
         --build_shared_lib `
+        --cmake_generator Ninja `
         --parallel 0 `
         --skip_submodule_sync `
         --skip_tests `
         --compile_no_warning_as_error `
         --enable_lto `
         --include_ops_by_config $OpsConfig `
-        --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5 FETCHCONTENT_TRY_FIND_PACKAGE_MODE=NEVER
+        --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5 FETCHCONTENT_TRY_FIND_PACKAGE_MODE=NEVER CMAKE_C_COMPILER=cl.exe CMAKE_CXX_COMPILER=cl.exe CMAKE_C_FLAGS=/FS CMAKE_CXX_FLAGS=/FS
     if ($LASTEXITCODE -ne 0) { throw "ORT Windows build failed" }
 } finally {
     Pop-Location
@@ -103,7 +107,11 @@ try {
 
 New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 $OutDll = Join-Path $DistDir "texocr_ort.dll"
-Copy-Item (Join-Path $BuildDir "Release\Release\onnxruntime.dll") $OutDll -Force
+$BuiltDll = Join-Path $BuildDir "Release\onnxruntime.dll"
+if (-not (Test-Path $BuiltDll)) {
+    $BuiltDll = Join-Path $BuildDir "Release\Release\onnxruntime.dll"
+}
+Copy-Item $BuiltDll $OutDll -Force
 
 $Size = (Get-Item $OutDll).Length
 Write-Host "==> Built: $OutDll ($Size bytes)"
