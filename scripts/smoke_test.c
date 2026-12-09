@@ -118,7 +118,7 @@ typedef const OrtApiBase* (*OrtGetApiBaseFn)(void);
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: %s <path-to-texocr_ort-shared-lib>\n", argv[0]);
+        fprintf(stderr, "usage: %s <path-to-onnxruntime-shared-lib>\n", argv[0]);
         return 2;
     }
 

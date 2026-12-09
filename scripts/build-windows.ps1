@@ -1,87 +1,11 @@
 $ErrorActionPreference = "Stop"
 
 $RootDir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$EnvFile = Join-Path $RootDir "config\ort-version.env"
-
-$Cfg = @{}
-Get-Content $EnvFile | ForEach-Object {
-    if ($_ -match '^([^#=]+)=(.*)$') {
-        $Cfg[$matches[1].Trim()] = $matches[2].Trim()
-    }
-}
-
-$OrtVersion = $Cfg["ORT_VERSION"]
-$OrtGitUrl = $Cfg["ORT_GIT_URL"]
-$OrtCommit = $Cfg["ORT_COMMIT"]
-$ArchiveName = $Cfg["ORT_ARCHIVE_NAME"]
-$ExpectedSha = $Cfg["ORT_ARCHIVE_SHA256"].ToLowerInvariant()
-
-$SrcParent = Join-Path $RootDir "src"
-$SrcDir = Join-Path $SrcParent "onnxruntime-$OrtVersion"
-$ArchivePath = Join-Path $RootDir $ArchiveName
-$BuildDir = Join-Path $RootDir "build\windows"
+$SrcDir = Join-Path $RootDir "src\onnxruntime"
+$BuildDir = Join-Path $RootDir "build\onnxruntime-windows"
 $DistDir = Join-Path $RootDir "dist"
+$LibDir = Join-Path $DistDir "libs"
 $OpsConfig = Join-Path $RootDir "config\required_operators.config"
-$PatchesDir = Join-Path $RootDir "patches"
-
-New-Item -ItemType Directory -Force -Path $SrcParent | Out-Null
-
-if (-not (Test-Path (Join-Path $SrcDir "VERSION_NUMBER"))) {
-    $FetchedFromGit = $false
-    try {
-        Write-Host "==> Fetching ORT commit $OrtCommit from $OrtGitUrl..."
-        if (Test-Path $SrcDir) { Remove-Item -Recurse -Force $SrcDir }
-        New-Item -ItemType Directory -Force -Path $SrcDir | Out-Null
-        git -C $SrcDir init -q
-        if ($LASTEXITCODE -ne 0) { throw "git init failed" }
-        git -C $SrcDir remote add origin $OrtGitUrl
-        if ($LASTEXITCODE -ne 0) { throw "git remote add failed" }
-        git -C $SrcDir fetch --depth 1 origin $OrtCommit
-        if ($LASTEXITCODE -ne 0) { throw "git fetch failed" }
-        git -C $SrcDir -c advice.detachedHead=false checkout --detach FETCH_HEAD
-        if ($LASTEXITCODE -ne 0) { throw "git checkout failed" }
-        $ActualCommit = (git -C $SrcDir rev-parse HEAD).Trim()
-        if ($ActualCommit -ne $OrtCommit) { throw "Commit mismatch: $ActualCommit != $OrtCommit" }
-        $FetchedFromGit = $true
-    } catch {
-        Write-Warning "Git fetch from $OrtGitUrl failed ($_); trying archive fallback..."
-        if (Test-Path $SrcDir) { Remove-Item -Recurse -Force $SrcDir }
-    }
-
-    if (-not $FetchedFromGit) {
-        if (-not (Test-Path $ArchivePath)) {
-            if (-not $env:ORT_SOURCE_URL) {
-                throw "Failed to fetch from $OrtGitUrl, and neither $ArchivePath nor ORT_SOURCE_URL is available."
-            }
-            Write-Host "==> Downloading $ArchiveName..."
-            curl.exe -fL --retry 3 --retry-delay 3 -o $ArchivePath $env:ORT_SOURCE_URL
-            if ($LASTEXITCODE -ne 0) { throw "curl download failed" }
-        }
-
-        $ActualSha = (Get-FileHash -Algorithm SHA256 $ArchivePath).Hash.ToLowerInvariant()
-        if ($ActualSha -ne $ExpectedSha) {
-            throw "SHA-256 mismatch! expected=$ExpectedSha actual=$ActualSha"
-        }
-
-        Write-Host "==> Extracting $ArchiveName..."
-        if (Test-Path $SrcDir) { Remove-Item -Recurse -Force $SrcDir }
-        New-Item -ItemType Directory -Force -Path $SrcDir | Out-Null
-        tar -xzf $ArchivePath -C $SrcDir --strip-components=1
-        if ($LASTEXITCODE -ne 0) { throw "tar extraction failed" }
-
-        # Isolate extracted tree from parent repo so `git apply` cannot escape upward.
-        git -C $SrcDir init -q
-        if ($LASTEXITCODE -ne 0) { throw "git init after tar failed" }
-    }
-
-    if (Test-Path $PatchesDir) {
-        Get-ChildItem (Join-Path $PatchesDir "*.patch") | Sort-Object Name | ForEach-Object {
-            Write-Host "    applying $($_.Name)"
-            git -C $SrcDir apply $_.FullName
-            if ($LASTEXITCODE -ne 0) { throw "patch failed: $($_.Name)" }
-        }
-    }
-}
 
 $env:CC = "cl.exe"
 $env:CXX = "cl.exe"
@@ -105,13 +29,19 @@ try {
     Pop-Location
 }
 
-New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
-$OutDll = Join-Path $DistDir "texocr_ort.dll"
+New-Item -ItemType Directory -Force -Path $LibDir | Out-Null
+$OutDll = Join-Path $LibDir "onnxruntime.dll"
 $BuiltDll = Join-Path $BuildDir "Release\onnxruntime.dll"
 if (-not (Test-Path $BuiltDll)) {
     $BuiltDll = Join-Path $BuildDir "Release\Release\onnxruntime.dll"
 }
 Copy-Item $BuiltDll $OutDll -Force
+Copy-Item ([System.IO.Path]::ChangeExtension($BuiltDll, ".lib")) (Join-Path $LibDir "onnxruntime.lib") -Force
+
+$IncludeDir = Join-Path $DistDir "include"
+New-Item -ItemType Directory -Force -Path $IncludeDir | Out-Null
+Copy-Item (Join-Path $SrcDir "include\onnxruntime\core\session\onnxruntime_*.h") $IncludeDir -Force
+Copy-Item (Join-Path $SrcDir "include\onnxruntime\core\providers\cpu\cpu_provider_factory.h") $IncludeDir -Force
 
 $Size = (Get-Item $OutDll).Length
 Write-Host "==> Built: $OutDll ($Size bytes)"

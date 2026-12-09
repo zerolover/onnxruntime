@@ -2,7 +2,6 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$ROOT_DIR/config/ort-version.env"
 
 ARCH="${1:-$(uname -m)}"
 case "$ARCH" in
@@ -15,15 +14,13 @@ case "$ARCH" in
 esac
 
 DEPLOY_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
-SRC_DIR="$ROOT_DIR/src/onnxruntime-${ORT_VERSION}"
-BUILD_DIR="$ROOT_DIR/build/macos-${OSX_ARCH}"
+SRC_DIR="$ROOT_DIR/src/onnxruntime"
+ORT_VERSION="$(<"$SRC_DIR/VERSION_NUMBER")"
+BUILD_DIR="$ROOT_DIR/build/onnxruntime-macos-${OSX_ARCH}"
 DIST_DIR="$ROOT_DIR/dist"
+LIB_DIR="$DIST_DIR/libs"
 OPS_CONFIG="$ROOT_DIR/config/required_operators.config"
 NPROC="$(sysctl -n hw.ncpu 2>/dev/null || echo 8)"
-
-if [[ ! -d "$SRC_DIR" ]]; then
-  "$ROOT_DIR/scripts/prepare-source.sh"
-fi
 
 if ! python3 -c "import flatbuffers" >/dev/null 2>&1; then
   if command -v uv >/dev/null 2>&1; then
@@ -50,10 +47,6 @@ EXTRA_DEFINES=(
   "Python3_EXECUTABLE=${PYTHON_BIN}"
 )
 
-if command -v ccache >/dev/null 2>&1; then
-  EXTRA_DEFINES+=("CMAKE_CXX_COMPILER_LAUNCHER=ccache" "CMAKE_C_COMPILER_LAUNCHER=ccache")
-fi
-
 EXTRA_BUILD_FLAGS=()
 if [[ "$OSX_ARCH" == "x86_64" ]]; then
   # Avoid ARM64 KleidiAI compiler-flag probe when cross-compiling x86_64 on Apple Silicon.
@@ -77,11 +70,11 @@ cd "$SRC_DIR"
   ${EXTRA_BUILD_FLAGS[@]+"${EXTRA_BUILD_FLAGS[@]}"} \
   --cmake_extra_defines "${EXTRA_DEFINES[@]}"
 
-mkdir -p "$DIST_DIR"
-OUT_DYLIB="$DIST_DIR/libtexocr_ort.dylib"
+mkdir -p "$LIB_DIR"
+OUT_DYLIB="$LIB_DIR/libonnxruntime.dylib"
 cp "$BUILD_DIR/Release/libonnxruntime.${ORT_VERSION}.dylib" "$OUT_DYLIB"
 strip -x "$OUT_DYLIB"
-install_name_tool -id "@rpath/libtexocr_ort.dylib" "$OUT_DYLIB"
+install_name_tool -id "@rpath/libonnxruntime.dylib" "$OUT_DYLIB"
 codesign --force -s - "$OUT_DYLIB"
 
 echo "==> Built: $OUT_DYLIB ($(stat -f '%z' "$OUT_DYLIB") bytes)"
@@ -91,7 +84,7 @@ lipo -info "$OUT_DYLIB" | grep -q "$OSX_ARCH"
 
 echo "==> Install name check:"
 otool -D "$OUT_DYLIB"
-otool -D "$OUT_DYLIB" | grep -q '@rpath/libtexocr_ort.dylib'
+otool -D "$OUT_DYLIB" | grep -Fxq '@rpath/libonnxruntime.dylib'
 
 echo "==> Deployment target check (expected minos ${DEPLOY_TARGET}):"
 MINOS_VAL="$(otool -l "$OUT_DYLIB" | awk '/minos/ {print $2; exit}')"
@@ -121,3 +114,8 @@ else
   echo "WARN: Host ($HOST_ARCH) cannot execute $OSX_ARCH binary (Rosetta unavailable); skipping execution."
 fi
 rm -f "$SMOKE_BIN"
+
+mkdir -p "$DIST_DIR/include"
+cp "$SRC_DIR/include/onnxruntime/core/session/"onnxruntime_*.h \
+  "$SRC_DIR/include/onnxruntime/core/providers/cpu/cpu_provider_factory.h" \
+  "$DIST_DIR/include/"
